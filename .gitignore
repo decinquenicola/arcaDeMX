@@ -1,0 +1,15 @@
+# Godot
+.godot/
+*.tmp
+
+# Compilati: caricali come Release di GitHub, non nel repository
+build/
+
+# Python / Blender
+__pycache__/
+*.blend1
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
