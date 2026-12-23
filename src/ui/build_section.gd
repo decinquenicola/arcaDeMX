@@ -3,7 +3,7 @@ extends Section
 ## Costruzione: palco, strutture, luci. Le maniglie sono disegnate in 2D sopra
 ## il 3D, sempre della stessa misura a schermo.
 
-const LEFT := 236.0
+const LEFT := 256.0
 const RIGHT := 306.0
 const SNAP := 0.25
 
@@ -18,6 +18,9 @@ var light_all := false
 var snap := true
 
 var _tab := "lights"
+## Gruppo aperto nella scheda Gruppi.
+var _group := 0
+var _group_name := ""
 var _left: VBoxContainer
 var _right: VBoxContainer
 var _overlay := Control.new()
@@ -47,6 +50,7 @@ func insets() -> Vector4:
 func build() -> void:
 	var mem: Dictionary = app.shell.memory.get("build", {})
 	_tab = mem.get("tab", "lights")
+	_group = mem.get("group", 0)
 	for m: StandardMaterial3D in [_ghost_mat, _sel_mat]:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -76,10 +80,12 @@ func build() -> void:
 	refresh_right()
 	_update_spotlight()
 	_update_hint()
+	if _tab == "groups" and not app.doc.find("groups", _group).is_empty():
+		_open_group.call_deferred(_group)
 
 
 func leave() -> void:
-	app.shell.memory["build"] = {"tab": _tab}
+	app.shell.memory["build"] = {"tab": _tab, "group": _group}
 	cancel_tool()
 	_mark([])
 	app.conductor.spotlight = PackedInt32Array()
@@ -117,9 +123,14 @@ func _build_view_bar() -> void:
 # ------------------------------------------------------------ pannello sinistro
 func _fill_left() -> void:
 	Kit.clear(_left)
-	_left.add_child(Kit.segments([["lights", Tr.s("Luci", "Lights")], ["structures", Tr.s("Strutture", "Structures")], ["stage", Tr.s("Palco", "Stage")]], _tab, func(t: String) -> void:
+	var tabs := Kit.segments([["lights", Tr.s("Luci", "Lights")], ["structures", Tr.s("Strutture", "Structures")], ["groups", Tr.s("Gruppi", "Groups")], ["stage", Tr.s("Palco", "Stage")]], _tab, func(t: String) -> void:
 		_tab = t
-		_fill_left.call_deferred()))
+		cancel_tool()
+		refresh_right.call_deferred()
+		_fill_left.call_deferred())
+	for b: Button in tabs.get_children():
+		b.clip_text = false
+	_left.add_child(tabs)
 	var v := Kit.vbox([], 5)
 	match _tab:
 		"lights":
@@ -130,6 +141,8 @@ func _fill_left() -> void:
 			v.add_child(Kit.note(Tr.s("Scegli una struttura, poi clicca sul palco. Le luci si agganciano e la seguono.", "Pick a structure, then click the stage. Lights clip on and follow it.")))
 			for k in Geo.KINDS:
 				v.add_child(_card(structure_icon(k), structure_label(k), structure_hint(k), func() -> void: start_placing("structure", k), placing.get("type", "") == k))
+		"groups":
+			_fill_groups(v)
 		"stage":
 			_fill_stage(v)
 	_left.add_child(Kit.scroll(v))
@@ -249,7 +262,7 @@ func _fill_summary() -> void:
 	if not d.groups.is_empty():
 		v.add_child(Kit.section(Tr.s("Gruppi", "Groups")))
 		for g: Dictionary in d.groups:
-			var b := Kit.button("%s (%d)" % [g.name, g.fixtures.size()], func() -> void: _select_ids("fixture", g.fixtures), "group")
+			var b := Kit.button("%s (%d)" % [g.name, g.fixtures.size()], func() -> void: _open_group(int(g.id)), "group")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.clip_text = true
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -257,11 +270,145 @@ func _fill_summary() -> void:
 	_right.add_child(Kit.scroll(v))
 
 
-func _select_type(t: String) -> void:
-	var ids := []
+# --------------------------------------------------------------------- gruppi
+func _fill_groups(v: VBoxContainer) -> void:
+	var d := app.doc.data
+	var n := sel.size() if sel_kind == "fixture" else 0
+	v.add_child(Kit.note(Tr.s("Un gruppo è un insieme di luci da comandare insieme: ogni effetto può usarne uno.", "A group is a set of lights you control together: every effect can use one.")))
+	v.add_child(Kit.section(Tr.s("1. Scegli le luci", "1. Pick the lights")))
+	v.add_child(Kit.note(Tr.s("Cliccale nella scena (Maiusc per aggiungerne), trascina un riquadro, oppure parti da un tipo:", "Click them in the scene (Shift to add more), drag a box, or start from a type:")))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	for i in Fixtures.ORDER.size():
+		var c := app.doc.group_size(-1 - i)
+		if c > 0:
+			var t := Fixtures.ORDER[i]
+			var b := Kit.button("%s %d" % [Fixtures.label_many(t), c], func() -> void: _select_type(t, Input.is_key_pressed(KEY_SHIFT)), "", Tr.s("Seleziona tutte. Con Maiusc le aggiunge", "Select all. Hold Shift to add them"))
+			b.add_theme_font_size_override("font_size", 12)
+			flow.add_child(b)
+	v.add_child(flow)
+	v.add_child(Kit.section(Tr.s("2. Crea il gruppo", "2. Create the group")))
+	v.add_child(Kit.label(Tr.plural(n, "luce selezionata", "luci selezionate", "light selected", "lights selected") if n > 0 else Tr.s("Nessuna luce selezionata", "No light selected"), Kit.SELECT if n > 0 else Kit.FAINT, 12))
+	var e := LineEdit.new()
+	e.text = _group_name
+	e.placeholder_text = Tr.s("Nome del gruppo", "Group name")
+	e.max_length = 60
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.text_changed.connect(func(t: String) -> void: _group_name = t)
+	e.text_submitted.connect(func(_t: String) -> void: _create_group())
+	var ok := Kit.primary(Tr.s("Crea", "Create"), _create_group, "plus")
+	ok.disabled = n == 0
+	v.add_child(Kit.hbox([e, ok]))
+	var parts := MenuButton.new()
+	parts.text = Tr.s("Dividi in più gruppi", "Split into groups")
+	parts.icon = Icons.tex("cut", 16)
+	parts.flat = false
+	parts.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	parts.focus_mode = Control.FOCUS_NONE
+	parts.disabled = n < 2
+	parts.tooltip_text = Tr.s("Crea da solo i gruppi, per esempio metà sinistra e metà destra", "Creates the groups for you, for example left half and right half")
+	for i in Groups.SPLITS.size():
+		parts.get_popup().add_item(Groups.split_name(Groups.SPLITS[i]), i)
+	parts.get_popup().id_pressed.connect(func(i: int) -> void: _split_selection(Groups.SPLITS[i]))
+	v.add_child(parts)
+	v.add_child(Kit.section(Tr.s("I tuoi gruppi", "Your groups")))
+	if d.groups.is_empty():
+		v.add_child(Kit.note(Tr.s("Ancora nessuno.", "None yet.")))
+	for g: Dictionary in d.groups:
+		var open := int(g.id) == _group
+		var b := Kit.button("%s (%d)" % [g.name, g.fixtures.size()], func() -> void: _open_group(int(g.id) if not open else 0), "down" if open else "right", Tr.s("Seleziona le sue luci", "Select its lights"))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.custom_minimum_size.x = 60
+		Kit.toggle(b, open)
+		v.add_child(b)
+		if open:
+			var box := Kit.vbox([], 5)
+			var m := MarginContainer.new()
+			m.add_theme_constant_override("margin_left", 14)
+			m.add_theme_constant_override("margin_bottom", 8)
+			m.add_child(box)
+			v.add_child(m)
+			_fill_group(box, g)
+
+
+func _fill_group(v: VBoxContainer, g: Dictionary) -> void:
+	v.add_child(_name_row(g, Tr.s("Nome del gruppo", "Group name")))
+	var same: bool = sel_kind == "fixture" and sel.size() == g.fixtures.size() and sel.all(func(id: int) -> bool: return g.fixtures.any(func(x: Variant) -> bool: return int(x) == id))
+	if same or sel.is_empty() or sel_kind != "fixture":
+		v.add_child(Kit.note(Tr.s("Per cambiarlo: Maiusc+clic sulle luci da aggiungere o togliere.", "To change it: Shift+click the lights to add or remove.")))
+	else:
+		var up := Kit.primary(Tr.s("Salva queste %d luci", "Save these %d lights") % sel.size(), func() -> void:
+			var ids: Array = sel.duplicate()
+			app.doc.edit("groups", Tr.s("cambia gruppo", "change group"), func() -> void: g.fixtures = ids)
+			app.shell.toast(Tr.s("Gruppo aggiornato: ", "Group updated: ") + str(g.name)), "group")
+		v.add_child(up)
+	var order := MenuButton.new()
+	order.text = Tr.s("Riordina le luci", "Reorder lights")
+	order.icon = Icons.tex("spread", 16)
+	order.flat = false
+	order.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	order.focus_mode = Control.FOCUS_NONE
+	order.tooltip_text = Tr.s("L'ordine decide come viaggiano le onde", "The order decides how waves travel")
+	for i in Groups.ORDERS.size():
+		order.get_popup().add_item(Groups.order_name(Groups.ORDERS[i]), i)
+	order.get_popup().id_pressed.connect(func(i: int) -> void:
+		app.doc.edit("groups", Tr.s("ordine gruppo", "group order"), func() -> void: g.fixtures = Groups.sorted(app.doc.data, g.fixtures, Groups.ORDERS[i]))
+		app.shell.toast("%s: %s" % [g.name, Groups.order_name(Groups.ORDERS[i])]))
+	v.add_child(order)
+	v.add_child(Kit.button(Tr.s("Usa in un effetto", "Use in an effect"), func() -> void:
+		var mem: Dictionary = app.shell.memory.get("effects", {})
+		mem.group = int(g.id)
+		mem.tab = "ready"
+		app.shell.memory["effects"] = mem
+		app.go("effects")
+		app.shell.toast(Tr.s("Scegli un effetto: userà le luci di ", "Pick an effect: it will use the lights in ") + str(g.name)), "effects"))
+	v.add_child(Kit.button(Tr.s("Elimina il gruppo", "Delete the group"), func() -> void: _delete_group(int(g.id)), "trash", Tr.s("Le luci restano in scena", "The lights stay on stage")))
+
+
+func _open_group(id: int) -> void:
+	_group = id
+	if _tab != "groups":
+		_tab = "groups"
+		cancel_tool()
+	var g := app.doc.find("groups", id)
+	_select_ids("fixture", g.get("fixtures", []))
+
+
+func _create_group() -> void:
+	if sel_kind != "fixture" or sel.is_empty():
+		return
+	var d := app.doc.data
+	var name := _group_name.strip_edges()
+	if name == "":
+		name = Tr.s("Gruppo %d", "Group %d") % (d.groups.size() + 1)
+	var ids: Array = sel.duplicate()
+	var made := [0]
+	app.doc.edit("groups", Tr.s("crea gruppo", "create group"), func() -> void: made[0] = Groups.add(d, name, ids))
+	_group_name = ""
+	app.shell.toast(Tr.s("Gruppo creato: ", "Group created: ") + name)
+	_open_group(made[0])
+
+
+func _split_selection(how: String) -> void:
+	var d := app.doc.data
+	var parts := Groups.split(d, sel, how)
+	if parts.size() < 2:
+		app.shell.toast(Tr.s("Queste luci non si possono dividere così", "These lights can't be split that way"), true)
+		return
+	app.doc.edit("groups", Tr.s("dividi in gruppi", "split into groups"), func() -> void:
+		for p: Array in parts:
+			Groups.add(d, p[0], p[1]))
+	app.shell.toast(Tr.s("Gruppi creati: %d", "Groups created: %d") % parts.size())
+	_open_group(int(d.groups[-1].id))
+
+
+func _select_type(t: String, add := false) -> void:
+	var ids: Array = sel.duplicate() if add and sel_kind == "fixture" else []
 	for f: Dictionary in app.doc.data.fixtures:
-		if f.type == t:
-			ids.append(f.id)
+		if f.type == t and not ids.has(int(f.id)):
+			ids.append(int(f.id))
 	_select_ids("fixture", ids)
 
 
@@ -390,7 +537,7 @@ func _fill_fixture() -> void:
 				_quiet(func() -> void: app.doc.edit("rig", Tr.s("posizione", "position"), func() -> void: first.pos[a[0]] = x, "f_p%d" % a[0])), {"suffix": " m"}))
 	elif list.all(func(f: Dictionary) -> bool: return int(f.parent) == 0):
 		v.add_child(Kit.button(Tr.s("Distribuisci in modo uniforme", "Space evenly"), func() -> void: _space_evenly(list), "spread"))
-	if list.size() > 1:
+	if list.size() > 1 and _tab != "groups":
 		v.add_child(Kit.section(Tr.s("Gruppo", "Group")))
 		var e := LineEdit.new()
 		e.placeholder_text = Tr.s("Nome del gruppo", "Group name")
@@ -399,10 +546,8 @@ func _fill_fixture() -> void:
 			var n := e.text.strip_edges()
 			if n == "":
 				n = Tr.s("Gruppo %d", "Group %d") % (d.groups.size() + 1)
-			var ids := sel.duplicate()
-			app.doc.edit("groups", Tr.s("crea gruppo", "create group"), func() -> void:
-				app.doc.data.groups.append({"id": ShowData.take_id(app.doc.data), "name": n, "fixtures": ids}))
-			app.shell.toast(Tr.s("Gruppo creato: ", "Group created: ") + n)
+			_group_name = n
+			_create_group()
 		e.text_submitted.connect(func(_t: String) -> void: add.call())
 		v.add_child(Kit.hbox([e, Kit.button(Tr.s("Crea", "Create"), add, "group")]))
 		v.add_child(Kit.note(Tr.s("L'ordine del gruppo segue l'ordine di selezione: decide come viaggiano le onde.", "Group order follows selection order: it decides how waves travel.")))
@@ -440,6 +585,8 @@ func _select_ids(kind: String, ids: Array) -> void:
 func _selection_changed() -> void:
 	app.doc.end_merge()
 	refresh_right()
+	if _tab == "groups":
+		_fill_left()
 	_update_spotlight()
 	_update_marks()
 
@@ -496,7 +643,7 @@ func on_doc(what: Dictionary) -> void:
 		return
 	_skip_refresh = false
 	refresh_right()
-	if what.has("all"):
+	if what.has("all") or _tab == "groups":
 		_fill_left()
 
 
@@ -526,19 +673,10 @@ func delete_selection() -> void:
 
 
 func _delete_group(id: int) -> void:
-	app.doc.edit("effects", Tr.s("elimina gruppo", "delete group"), func() -> void:
-		var d := app.doc.data
-		d.groups = d.groups.filter(func(g: Dictionary) -> bool: return int(g.id) != id)
-		# Chi usava il gruppo torna a "tutte le luci".
-		for e: Dictionary in d.effects:
-			for l: Dictionary in e.layers:
-				if int(l.group) == id:
-					l.group = 0
-		for list: Array in [d.clips, d.pads]:
-			for c: Dictionary in list:
-				if int(c.group) == id:
-					c.group = 0)
-	app.doc.changed.emit("groups")
+	var n := Groups.used_by(app.doc.data, id)
+	app.doc.edit("all", Tr.s("elimina gruppo", "delete group"), func() -> void: Groups.remove(app.doc.data, id))
+	if n > 0:
+		app.shell.toast(Tr.s("%s lo usavano: ora valgono per tutte le luci. Ctrl+Z per tornare indietro.", "%s used it: they now cover every light. Ctrl+Z to go back.") % Tr.plural(n, "effetto", "effetti", "effect", "effects"))
 
 
 func duplicate_selection() -> void:

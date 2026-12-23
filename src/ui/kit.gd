@@ -296,6 +296,7 @@ static func option(items: Array, current: Variant, fn: Callable) -> OptionButton
 	var o := OptionButton.new()
 	o.focus_mode = Control.FOCUS_NONE
 	o.clip_text = true
+	o.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	o.fit_to_longest_item = false
 	for it: Variant in items:
 		if typeof(it) == TYPE_STRING:

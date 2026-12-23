@@ -20,7 +20,7 @@ Monta il palco, programma le luci, vai in scena.<br>
 
 ## Scaricare
 
-1. Dalla pagina **Releases** scarica `arcaDeMX-0.1.0-windows-x64.zip`.
+1. Dalla pagina **Releases** scarica `arcaDeMX-0.2.0-windows-x64.zip`.
 2. Estrai lo zip e avvia `arcaDeMX.exe`. Non c'è nulla da installare.
 
 Serve Windows 10 o 11 a 64 bit e una scheda video con Vulkan. L'exe non è firmato, quindi Windows può mostrare un avviso: *Ulteriori informazioni → Esegui comunque*. Il programma segue la lingua di Windows (italiano o inglese); puoi cambiarla dalle impostazioni.
@@ -29,7 +29,7 @@ Serve Windows 10 o 11 a 64 bit e una scheda video con Vulkan. L'exe non è firma
 
 1. **Nuovo show.** Scegli un punto di partenza (palco vuoto, 20 luci o 40 luci), le misure e se il palco è al chiuso o all'aperto.
 2. **Costruisci.** Clicca una luce nell'elenco, poi clicca su un'americana o sul palco per metterla lì.
-3. **Effetti.** Apri *Pronti*, scegli un effetto e guardalo subito in scena. Poi cambialo come vuoi.
+3. **Effetti.** Apri *Pronti*, scegli un effetto e guardalo subito in scena. In *Luci* decidi chi lo esegue: tutte, un tipo o un tuo gruppo.
 4. **Brano e timeline.** Importa una canzone, premi *Trova BPM* e trascina gli effetti sulle tracce.
 5. **Play.** Premi `Spazio`, oppure vai in *Live* e improvvisa con i pad.
 
@@ -47,11 +47,23 @@ Il banco del light director, davanti al palco. Le zone cliccabili sul banco port
 
 Dimensioni del palco, strutture e luci. Le strutture sono americane dritte, angoli, portali, torri, cerchi e **forme libere** che disegni punto per punto. Le luci si agganciano alle strutture e le seguono quando le sposti.
 
-Puoi selezionare più luci insieme, distribuirle in modo uniforme, puntarle con un clic e riunirle in gruppi. L'ordine del gruppo decide come viaggiano le onde.
+Puoi selezionare più luci insieme, distribuirle in modo uniforme e puntarle con un clic.
 
 | Vista di montaggio | Luci selezionate |
 |---|---|
 | ![Costruisci](docs/it/build.jpg) | ![Selezione](docs/it/selected.jpg) |
+
+### Gruppi
+
+Un gruppo è un insieme di luci da comandare insieme. Nella scheda *Gruppi* di Costruisci:
+
+1. scegli le luci: cliccandole, con un riquadro o partendo da un tipo;
+2. dai un nome e premi *Crea*, oppure usa *Dividi in più gruppi*: sinistra e destra, pari e dispari, centro ed esterno, fondo e fronte, per struttura;
+3. premi *Usa in un effetto*.
+
+`Maiusc` + clic aggiunge o toglie luci da un gruppo esistente. L'ordine del gruppo decide come viaggiano le onde e si cambia con *Riordina le luci*.
+
+![Gruppi](docs/it/groups.jpg)
 
 ### Effetti
 
@@ -61,7 +73,7 @@ Ogni effetto è fatto di passi: intensità, colore, movimento e così via. Li co
 
 ### Brano e timeline
 
-Importi un brano **WAV, MP3 o OGG**, trovi i BPM (in automatico o battendo il tempo) e trascini gli effetti sulle tracce. Ogni blocco è un cue: tiri i bordi per la durata e i pallini in alto per le dissolvenze.
+Importi un brano **WAV, MP3 o OGG**, trovi i BPM (in automatico o battendo il tempo) e trascini gli effetti sulle tracce. Ogni effetto trascinato diventa un **blocco** (nel gergo delle luci, un *cue*): dice quale effetto parte, quando, per quanto e su quali luci. Tiri i bordi per la durata e i pallini in alto per le dissolvenze.
 
 ![Timeline](docs/it/timeline.jpg)
 
@@ -97,15 +109,23 @@ Uno show può avere fino a 600 luci.
 
 ## Gli effetti
 
+**Quali luci usa.** Si decide in tre punti, dal più generale al più preciso:
+
+| Dove | A cosa serve |
+|---|---|
+| *Luci* nell'effetto | La scelta normale: tutte le luci, un tipo oppure un tuo gruppo |
+| *Luci* nel blocco o nel pad | Lo stesso effetto su altre luci, solo in quel punto |
+| *Luci del passo* | Luci diverse che fanno cose diverse dentro lo stesso effetto |
+
 **Cosa può cambiare un passo:** intensità, colore, pan, tilt, cerchio, otto, ventaglio, punta verso, zoom, gobo, rotazione del gobo, strobo, oppure un altro effetto intero.
 
 **Forme d'onda:** seno, triangolo, quadra, rampa in salita e in discesa, impulso, casuale, casuale morbida, curva disegnata da te e valore fisso.
 
-**Come si crea un wave:** la manopola *Onda* sfasa l'effetto lungo le luci. Con 0 si muovono tutte insieme, con 1 vedi un'onda intera da un capo all'altro. Verso, specchio, ordine e blocchi cambiano il modo in cui viaggia.
+**Come si crea un wave:** la manopola *Onda* sfasa l'effetto lungo le luci. Con 0 si muovono tutte insieme, con 1 vedi un'onda intera da un capo all'altro. Verso, simmetria e ordine cambiano il modo in cui viaggia. Con la simmetria *Dal centro del palco* le due metà si muovono identiche e l'onda si apre verso l'esterno: è così che sono fatte le **Ali**.
 
 **Concatenare:** ogni passo parte *con* quello sopra oppure *dopo*, con un ritardo e una durata a scelta, in battiti o in secondi. Un effetto può contenerne altri, quindi le sequenze lunghe si costruiscono a pezzi.
 
-Ci sono **33 effetti pronti** da usare così o da modificare.
+Ci sono **51 effetti pronti** da usare così o da modificare.
 
 ## Scorciatoie
 
@@ -122,8 +142,8 @@ Ci sono **33 effetti pronti** da usare così o da modificare.
 | `Alt` mentre trascini | Ignora l'aggancio |
 | `F` in Costruisci | Inquadra la selezione |
 | `Invio` in Costruisci | Chiude la forma libera |
-| `X` · `Ctrl+C` · `Ctrl+V` in Timeline | Divide · copia · incolla i cue |
-| `Ctrl` + trascina in Timeline | Crea una copia del cue |
+| `X` · `Ctrl+C` · `Ctrl+V` in Timeline | Divide · copia · incolla i blocchi |
+| `Ctrl` + trascina in Timeline | Crea una copia del blocco |
 | `Maiusc` + trascina sul righello | Sceglie il tratto da ripetere |
 | `1`–`8`, `Q`–`I`, `A`–`K`, `Z`–`,` in Live | Suona i pad |
 
@@ -214,7 +234,7 @@ arcaDeMX.exe -- --selftest                        # prova completa dell'exe
 
 ## Download
 
-1. Get `arcaDeMX-0.1.0-windows-x64.zip` from the **Releases** page.
+1. Get `arcaDeMX-0.2.0-windows-x64.zip` from the **Releases** page.
 2. Extract the zip and run `arcaDeMX.exe`. There is nothing to install.
 
 You need 64-bit Windows 10 or 11 and a Vulkan graphics card. The exe is not signed, so Windows may show a warning: *More info → Run anyway*. The program follows your Windows language (Italian or English); you can change it in the settings.
@@ -223,7 +243,7 @@ You need 64-bit Windows 10 or 11 and a Vulkan graphics card. The exe is not sign
 
 1. **New show.** Pick a starting point (empty stage, 20 lights or 40 lights), the size, and whether the stage is indoor or outdoor.
 2. **Build.** Click a light in the list, then click a truss or the stage to put it there.
-3. **Effects.** Open *Ready-made*, pick an effect and see it on stage right away. Then change it as you like.
+3. **Effects.** Open *Ready-made*, pick an effect and see it on stage right away. In *Lights* choose who plays it: all of them, one type or a group of yours.
 4. **Song & timeline.** Import a song, press *Find BPM* and drag effects onto the tracks.
 5. **Play.** Press `Space`, or go to *Live* and improvise with the pads.
 
@@ -241,11 +261,23 @@ The lighting director's desk, facing the stage. Clickable areas on the desk lead
 
 Stage size, structures and lights. Structures are straight trusses, corners, goal posts, towers, circles and **free shapes** you draw point by point. Lights clip onto structures and follow them when you move them.
 
-You can select several lights at once, spread them evenly, aim them with a click and put them in groups. The group order decides how waves travel.
+You can select several lights at once, spread them evenly and aim them with a click.
 
 | Build view | Selected lights |
 |---|---|
 | ![Build](docs/en/build.jpg) | ![Selection](docs/en/selected.jpg) |
+
+### Groups
+
+A group is a set of lights you control together. In the *Groups* tab of Build:
+
+1. pick the lights: click them, drag a box or start from a type;
+2. type a name and press *Create*, or use *Split into groups*: left and right, odd and even, centre and outer, back and front, by structure;
+3. press *Use in an effect*.
+
+`Shift` + click adds lights to an existing group or removes them. The group order decides how waves travel; change it with *Reorder lights*.
+
+![Groups](docs/en/groups.jpg)
 
 ### Effects section
 
@@ -255,7 +287,7 @@ Every effect is made of steps: intensity, colour, movement and so on. You arrang
 
 ### Song & timeline
 
-Import a **WAV, MP3 or OGG** song, find its BPM (automatically or by tapping) and drag effects onto the tracks. Each block is a cue: pull the edges to set its length and the top dots to fade.
+Import a **WAV, MP3 or OGG** song, find its BPM (automatically or by tapping) and drag effects onto the tracks. Every effect you drop becomes a **block** (a *cue*, in lighting terms): it says which effect plays, when, for how long and on which lights. Pull the edges to set its length and the top dots to fade.
 
 ![Timeline](docs/en/timeline.jpg)
 
@@ -291,15 +323,23 @@ A show can have up to 600 lights.
 
 ## Effects
 
+**Which lights it uses.** You decide in three places, from the most general to the most specific:
+
+| Where | What for |
+|---|---|
+| *Lights* in the effect | The usual choice: all lights, one type or a group of yours |
+| *Lights* in the block or pad | The same effect on other lights, just there |
+| *Step lights* | Different lights doing different things inside one effect |
+
 **What a step can change:** intensity, colour, pan, tilt, circle, figure eight, fan, aim, zoom, gobo, gobo rotation, strobe, or another whole effect.
 
 **Wave shapes:** sine, triangle, square, ramp up and down, pulse, random, smooth random, a curve you draw, and constant.
 
-**Making a wave:** the *Wave* control offsets the effect across the lights. At 0 they all move together, at 1 you see one full wave from end to end. Direction, mirror, order and blocks change how it travels.
+**Making a wave:** the *Wave* control offsets the effect across the lights. At 0 they all move together, at 1 you see one full wave from end to end. Direction, symmetry and order change how it travels. With the *From centre stage* symmetry both halves move identically and the wave opens outwards: that is how the **Wings** are made.
 
 **Chaining:** each step starts *with* the one above or *after* it, with the delay and length you choose, in beats or seconds. An effect can contain other effects, so long sequences are built from smaller pieces.
 
-There are **33 ready-made effects** to use as they are or modify.
+There are **51 ready-made effects** to use as they are or modify.
 
 ## Shortcuts
 
@@ -316,8 +356,8 @@ There are **33 ready-made effects** to use as they are or modify.
 | `Alt` while dragging | Ignore snapping |
 | `F` in Build | Frame the selection |
 | `Enter` in Build | Finish the free shape |
-| `X` · `Ctrl+C` · `Ctrl+V` in Timeline | Split · copy · paste cues |
-| `Ctrl` + drag in Timeline | Make a copy of the cue |
+| `X` · `Ctrl+C` · `Ctrl+V` in Timeline | Split · copy · paste blocks |
+| `Ctrl` + drag in Timeline | Make a copy of the block |
 | `Shift` + drag on the ruler | Choose the section to loop |
 | `1`–`8`, `Q`–`I`, `A`–`K`, `Z`–`,` in Live | Play the pads |
 

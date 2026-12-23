@@ -10,6 +10,7 @@ const PERIODS := [0.0, 0.0625, 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 
 var current := 0
 var step := 0
 var preset := {}
+## Luci per il prossimo effetto aggiunto allo show e per provare quelli pronti.
 var group := 0
 
 var _tab := "mine"
@@ -31,6 +32,8 @@ func build() -> void:
 	current = mem.get("id", 0)
 	_tab = mem.get("tab", "mine" if not app.doc.data.effects.is_empty() else "ready")
 	group = mem.get("group", 0)
+	if group > 0 and app.doc.find("groups", group).is_empty():
+		group = 0
 	_advanced = mem.get("adv", false)
 	var lp := dock("left", LEFT)
 	_left = Kit.vbox([], 8)
@@ -47,6 +50,7 @@ func build() -> void:
 	bv.add_child(_head)
 	_steps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_steps.beat = func() -> float: return app.conductor.preview_beat
+	_steps.lights = func(l: Dictionary) -> String: return app.doc.group_name(int(l.group)) if int(l.group) != 0 else ""
 	_steps.selected.connect(func(i: int) -> void:
 		step = i
 		_steps.pick = i
@@ -66,7 +70,7 @@ func build() -> void:
 
 func leave() -> void:
 	app.shell.memory["effects"] = {"id": current, "tab": _tab, "group": group, "adv": _advanced}
-	app.conductor.set_preview({}, 0)
+	app.conductor.set_preview({})
 
 
 func _effect() -> Dictionary:
@@ -91,7 +95,7 @@ func _sync_steps() -> void:
 
 
 func _send_preview() -> void:
-	app.conductor.set_preview(_effect(), group)
+	app.conductor.set_preview(_effect(), group if not preset.is_empty() else 0)
 
 
 func on_doc(what: Dictionary) -> void:
@@ -120,12 +124,15 @@ func _fill_left() -> void:
 		_left.add_child(Kit.primary(Tr.s("Nuovo effetto", "New effect"), _new_effect, "plus"))
 		if app.doc.data.effects.is_empty():
 			v.add_child(Kit.note(Tr.s("Ancora nessun effetto. Creane uno, oppure prendi spunto da quelli pronti.", "No effects yet. Create one, or start from a ready-made one.")))
-		for e: Dictionary in app.doc.data.effects:
-			v.add_child(_entry(e, int(e.id) == current, func() -> void:
-				preset = {}
-				current = int(e.id)
-				step = 0
-				refresh.call_deferred()))
+		for part: Array in by_lights(app.doc):
+			if part[0] != "":
+				v.add_child(Kit.section(part[0]))
+			for e: Dictionary in part[1]:
+				v.add_child(_entry(e, int(e.id) == current, func() -> void:
+					preset = {}
+					current = int(e.id)
+					step = 0
+					refresh.call_deferred()))
 	else:
 		v.add_child(Kit.note(Tr.s("Clicca per provarlo sul palco, poi aggiungilo allo show.", "Click to try it on stage, then add it to the show.")))
 		var last := ""
@@ -139,6 +146,19 @@ func _fill_left() -> void:
 				app.conductor.preview_beat = 0.0
 				refresh.call_deferred()))
 	_left.add_child(Kit.scroll(v))
+
+
+## Effetti divisi secondo le luci che usano: elenco di [titolo, effetti].
+static func by_lights(doc: Doc) -> Array:
+	var parts := {}
+	for e: Dictionary in doc.data.effects:
+		if not parts.has(int(e.group)):
+			parts[int(e.group)] = []
+		parts[int(e.group)].append(e)
+	var out := []
+	for g: int in parts:
+		out.append(["" if parts.size() == 1 and g == 0 else doc.group_name(g), parts[g]])
+	return out
 
 
 func _entry(e: Dictionary, on: bool, fn: Callable) -> Button:
@@ -159,6 +179,7 @@ func _entry(e: Dictionary, on: bool, fn: Callable) -> Button:
 func _new_effect() -> void:
 	var e := Effects.default_effect(0, Tr.s("Effetto %d", "Effect %d") % (app.doc.data.effects.size() + 1))
 	e.color = "#" + Color.from_hsv(fposmod(app.doc.data.effects.size() * 0.618, 1.0), 0.65, 1.0).to_html(false)
+	e.group = group
 	e.layers.append(Effects.default_layer("dimmer"))
 	_insert(e)
 
@@ -181,13 +202,13 @@ func _fill_head() -> void:
 	if e.is_empty():
 		_head.add_child(Kit.note(Tr.s("Scegli o crea un effetto.", "Pick or create an effect.")))
 		return
-	var groups := group_items()
 	if not preset.is_empty():
 		_head.add_child(Kit.title(e.name))
 		_head.add_child(Kit.gap())
-		_head.add_child(Kit.label(Tr.s("Prova su", "Try on"), Kit.MUTED, 12))
-		_head.add_child(_group_option(groups))
-		_head.add_child(Kit.primary(Tr.s("Aggiungi allo show", "Add to show"), func() -> void: _insert(Presets.instance(preset, 0)), "plus"))
+		_add_lights(group, func(g: int) -> void:
+			group = g
+			_send_preview())
+		_head.add_child(Kit.primary(Tr.s("Aggiungi allo show", "Add to show"), func() -> void: _insert(Presets.instance(preset, 0, group)), "plus"))
 		return
 	var c := ColorPickerButton.new()
 	c.color = Color.from_string(e.color, Color.WHITE)
@@ -218,8 +239,7 @@ func _fill_head() -> void:
 	pop.id_pressed.connect(_add_step)
 	_head.add_child(add)
 	_head.add_child(Kit.gap(6))
-	_head.add_child(Kit.label(Tr.s("Prova su", "Try on"), Kit.MUTED, 12))
-	_head.add_child(_group_option(groups))
+	_add_lights(int(e.group), func(g: int) -> void: _change(Tr.s("luci dell'effetto", "effect lights"), func() -> void: e.group = g))
 	_head.add_child(Kit.icon_button("copy", func() -> void:
 		var k := e.duplicate(true)
 		k.name = e.name + Tr.s(" copia", " copy")
@@ -227,32 +247,47 @@ func _fill_head() -> void:
 	_head.add_child(Kit.icon_button("trash", _delete_effect, Tr.s("Elimina effetto", "Delete effect")))
 
 
-func _group_option(items: Array) -> OptionButton:
-	var o := Kit.option(items, group, func(g: int) -> void:
-		group = g
-		_send_preview())
-	o.custom_minimum_size.x = 130
-	return o
+func _add_lights(current_group: int, fn: Callable) -> void:
+	_head.add_child(Kit.label(Tr.s("Luci", "Lights"), Kit.ACCENT, 12, true))
+	var o := group_option(app, current_group, "", fn)
+	o.custom_minimum_size.x = 168
+	o.tooltip_text = Tr.s("Le luci che questo effetto comanda: tutte, un tipo oppure un tuo gruppo", "The lights this effect drives: all of them, one type or a group of yours")
+	_head.add_child(o)
 
 
-func group_items() -> Array:
-	return groups_for(app.doc)
+const NEW_GROUP := -999
+
+
+## Scelta delle luci. zero: testo della voce "come nell'effetto"; vuoto se la
+## scelta di partenza e' "tutte".
+static func group_option(a: App, current_group: int, zero: String, fn: Callable) -> OptionButton:
+	return Kit.option(groups_for(a.doc, zero), current_group, func(g: int) -> void:
+		if g != NEW_GROUP:
+			fn.call(g)
+			return
+		var mem: Dictionary = a.shell.memory.get("build", {})
+		mem.tab = "groups"
+		mem.group = 0
+		a.shell.memory["build"] = mem
+		a.go.call_deferred("build"))
+
+
+static func from_effect(doc: Doc, effect_group: int) -> String:
+	return Tr.s("Dell'effetto: %s", "The effect's: %s") % doc.group_name(effect_group)
 
 
 static func groups_for(doc: Doc, zero := "") -> Array:
-	var out: Array = [[0, zero if zero != "" else Tr.s("Tutte le luci", "All lights")]]
-	if not doc.data.groups.is_empty():
-		out.append(Tr.s("Gruppi", "Groups"))
-		for g: Dictionary in doc.data.groups:
-			out.append([int(g.id), g.name])
-	var types := {}
-	for f: Dictionary in doc.data.fixtures:
-		types[f.type] = true
+	var item := func(id: int) -> Array: return [id, "%s (%d)" % [doc.group_name(id), doc.group_size(id)]]
+	var out: Array = [[0, zero], item.call(Effects.ALL)] if zero != "" else [item.call(0)]
+	out.append(Tr.s("I tuoi gruppi", "Your groups"))
+	for g: Dictionary in doc.data.groups:
+		out.append(item.call(int(g.id)))
+	out.append([NEW_GROUP, Tr.s("Crea un gruppo…", "Create a group…")])
+	var types := range(Fixtures.ORDER.size()).filter(func(i: int) -> bool: return doc.group_size(-1 - i) > 0)
 	if not types.is_empty():
 		out.append(Tr.s("Per tipo", "By type"))
-	for i in Fixtures.ORDER.size():
-		if types.has(Fixtures.ORDER[i]):
-			out.append([-1 - i, Fixtures.label_many(Fixtures.ORDER[i])])
+	for i: int in types:
+		out.append(item.call(-1 - i))
 	return out
 
 
@@ -294,7 +329,7 @@ func _delete_effect() -> void:
 				e.layers = e.layers.filter(func(l: Dictionary) -> bool: return l.param != "effect" or int(l.ref) != id)
 			current = int(d.effects[0].id) if not d.effects.is_empty() else 0)
 	if used > 0:
-		app.shell.ask(Tr.s("Eliminare l'effetto?", "Delete this effect?"), Tr.s("È usato in %s della timeline: spariranno anche quelli.", "It is used by %s on the timeline: they will be removed too.") % Tr.plural(used, "cue", "cue", "cue", "cues"),
+		app.shell.ask(Tr.s("Eliminare l'effetto?", "Delete this effect?"), Tr.s("È usato in %s della timeline: spariranno anche quelli.", "It is used by %s on the timeline: they will be removed too.") % Tr.plural(used, "blocco", "blocchi", "block", "blocks"),
 			[[Tr.s("Elimina", "Delete"), act, true], [Tr.s("Annulla", "Cancel"), Callable(), false]])
 	else:
 		act.call()
@@ -419,8 +454,9 @@ func _num(text: String, l: Dictionary, field: String, lo: float, hi: float, st: 
 
 func _fill_layer(v: VBoxContainer, l: Dictionary) -> void:
 	var p: String = l.param
-	v.add_child(Kit.row(Tr.s("Su quali luci", "Which lights"), Kit.option(groups_for(app.doc, Tr.s("Quelle del cue", "The cue's lights")), int(l.group), func(g: int) -> void: _set_field("group", g)),
-		Tr.s("Di solito lo decide il cue sulla timeline. Scegli un gruppo se questo passo deve usare sempre quello.", "Usually the timeline cue decides. Pick a group if this step must always use it.")))
+	var base := group if not preset.is_empty() else int(_effect().group)
+	v.add_child(Kit.row(Tr.s("Luci del passo", "Step lights"), group_option(app, int(l.group), from_effect(app.doc, base), func(g: int) -> void: _set_field("group", g)),
+		Tr.s("Di solito le stesse dell'effetto. Scegline altre per far fare cose diverse a luci diverse nello stesso effetto.", "Usually the same as the effect. Pick others to make different lights do different things in one effect.")))
 	if p == "effect":
 		v.add_child(Kit.row(Tr.s("Effetto", "Effect"), Kit.option(_nestable(), int(l.ref), func(r: int) -> void: _set_field("ref", r))))
 		_fill_when(v, l)
@@ -447,7 +483,7 @@ func _fill_layer(v: VBoxContainer, l: Dictionary) -> void:
 		_wave.layer = l
 		_wave.beat = func() -> float: return app.conductor.preview_beat * (60.0 / app.transport.bpm if l.unit == "sec" else 1.0)
 		_wave.curve_changed.connect(func(pts: Array) -> void: _set_field("curve", pts, true))
-		var s: FxEngine.Spread = app.conductor.engine._spread_for(app.conductor.engine._compile_layer(l, Vector2(0, INF)), int(l.group) if int(l.group) != 0 else group)
+		var s: FxEngine.Spread = app.conductor.engine._spread_for(app.conductor.engine._compile_layer(l, Vector2(0, INF)), int(l.group) if int(l.group) != 0 else base)
 		_wave.units = maxi(s.units.size(), 1)
 		v.add_child(_wave)
 		if l.wave == "curve":
@@ -490,7 +526,8 @@ func _fill_layer(v: VBoxContainer, l: Dictionary) -> void:
 		v.add_child(Kit.section(Tr.s("Viaggio tra le luci", "Travel across lights")))
 		v.add_child(_num(Tr.s("Onda", "Wave"), l, "spread", 0.0, 12.0, 0.05, {"suffix": "x", "reset": 1.0, "tip": Tr.s("0 = tutte insieme, 1 = un'onda intera da un capo all'altro", "0 = all together, 1 = one full wave end to end")}))
 		v.add_child(Kit.row(Tr.s("Verso", "Direction"), Kit.segments([["forward", "→"], ["backward", "←"], ["bounce", "↔"]], l.direction, func(x: String) -> void: _set_field("direction", x))))
-		v.add_child(Kit.row(Tr.s("Simmetria", "Symmetry"), Kit.segments([["none", Tr.s("No", "None")], ["mirror", Tr.s("Specchio", "Mirror")], ["random", Tr.s("Sparsa", "Shuffle")]], l.symmetry, func(x: String) -> void: _set_field("symmetry", x))))
+		v.add_child(Kit.row(Tr.s("Simmetria", "Symmetry"), Kit.option([["none", Tr.s("Nessuna", "None")], ["mirror", Tr.s("A specchio", "Mirrored")], ["stage", Tr.s("Dal centro del palco", "From centre stage")], ["random", Tr.s("Sparsa, a caso", "Shuffled")]], l.symmetry, func(x: String) -> void: _set_field("symmetry", x)),
+			Tr.s("A specchio: due metà uguali, contando le luci del gruppo. Dal centro del palco: due luci alla stessa distanza dal centro si muovono insieme; con il verso ← l'onda si apre in fuori.", "Mirrored: two equal halves, counting the group's lights. From centre stage: two lights at the same distance from the centre move together; with direction ← the wave opens outwards.")))
 	_fill_when(v, l)
 	var adv := Kit.button(Tr.s("Avanzate", "Advanced"), func() -> void:
 		_advanced = not _advanced
@@ -501,12 +538,14 @@ func _fill_layer(v: VBoxContainer, l: Dictionary) -> void:
 		v.add_child(_num(Tr.s("Fase", "Phase"), l, "offset", -1.0, 1.0, 0.01, {"scale": 100.0, "suffix": "%", "reset": 0.0}))
 		if l.wave in ["square", "pulse"]:
 			v.add_child(_num(Tr.s("Durata acceso", "On time"), l, "duty", 0.02, 1.0, 0.01, {"scale": 100.0, "suffix": "%"}))
-		v.add_child(_num(Tr.s("Luci per blocco", "Lights per block"), l, "block", 1, 16, 1, {"int": true, "tip": Tr.s("Fa muovere le luci a gruppetti", "Makes lights act in small teams")}))
+		if l.symmetry != "stage":
+			v.add_child(_num(Tr.s("Luci alla volta", "Lights at a time"), l, "block", 1, 16, 1, {"int": true, "tip": Tr.s("Fa muovere le luci a gruppetti", "Makes lights act in small teams")}))
 		if l.symmetry == "mirror":
 			v.add_child(_num(Tr.s("Specchi", "Mirrors"), l, "wings", 2, 12, 1, {"int": true}))
 		if l.symmetry == "random" or l.wave in ["random", "smooth_random"]:
 			v.add_child(_num(Tr.s("Variante casuale", "Random variant"), l, "seed", 0, 99, 1, {"int": true}))
-		v.add_child(Kit.row(Tr.s("Ordine luci", "Light order"), Kit.option([["group", Tr.s("Come nel gruppo", "As in the group")], ["x", Tr.s("Da sinistra a destra", "Left to right")], ["y", Tr.s("Dal basso in alto", "Bottom to top")], ["z", Tr.s("Dal fondo al fronte", "Back to front")], ["center", Tr.s("Dal centro in fuori", "Centre outwards")]], l.order, func(x: String) -> void: _set_field("order", x))))
+		if l.symmetry != "stage":
+			v.add_child(Kit.row(Tr.s("Ordine luci", "Light order"), Kit.option([["group", Tr.s("Come nel gruppo", "As in the group")], ["x", Tr.s("Da sinistra a destra", "Left to right")], ["y", Tr.s("Dal basso in alto", "Bottom to top")], ["z", Tr.s("Dal fondo al fronte", "Back to front")], ["center", Tr.s("Dal centro in fuori", "Centre outwards")]], l.order, func(x: String) -> void: _set_field("order", x))))
 		if p == "dimmer":
 			v.add_child(Kit.row(Tr.s("Con altri effetti", "With other effects"), Kit.option([["auto", Tr.s("Vince il più forte", "Highest wins")], ["override", Tr.s("Sostituisce", "Replaces")], ["multiply", Tr.s("Moltiplica", "Multiplies")]], l.blend, func(x: String) -> void: _set_field("blend", x))))
 		if p in ["pan", "tilt"]:

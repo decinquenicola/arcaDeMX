@@ -1,6 +1,6 @@
 extends SceneTree
 ## Cerca perdite di memoria ripetendo le azioni dell'app e confrontando i cicli.
-## godot --path . -s tests/memory.gd -- [cycles=8] [what=all|sections|shows|edit|ui|play]
+## godot --path . -s tests/memory.gd -- [cycles=8] [what=all|sections|groups|shows|edit|ui|play]
 ## Con --verbose Godot elenca anche cio' che resta alla chiusura.
 
 var app: App
@@ -47,7 +47,7 @@ func _run() -> void:
 	await frames(10)
 	var cycles := int(arg("cycles", "8"))
 	var what := arg("what", "all")
-	var kinds := ["sections", "shows", "edit", "ui", "play"] if what == "all" else [what]
+	var kinds := ["sections", "groups", "shows", "edit", "ui", "play"] if what == "all" else [what]
 	for k: String in kinds:
 		# Due giri a vuoto riempiono le cache (icone, font, shader).
 		for i in 2:
@@ -74,6 +74,26 @@ func do_sections() -> void:
 	for s in ["booth", "build", "dmx", "effects", "timeline", "live", "menu", "booth"]:
 		app.go(s)
 		await frames(3)
+
+## Crea, divide, apre ed elimina gruppi, poi torna al punto di partenza.
+func do_groups() -> void:
+	app.go("build")
+	await frames(2)
+	var s := app.shell.current as BuildSection
+	s._select_type("beam")
+	s._split_selection("sides")
+	await frames(2)
+	var g: Dictionary = app.doc.data.groups[-1]
+	app.go("effects")
+	await frames(2)
+	app.go("build")
+	await frames(2)
+	(app.shell.current as BuildSection)._delete_group(int(g.id))
+	await frames(2)
+	app.undo()
+	app.undo()
+	app.doc.reset(app.doc.data, "")
+	await frames(3)
 
 func do_shows() -> void:
 	app.new_show(Demo.template("full", {"width": 20.0, "depth": 12.0, "height": 1.2, "clear": 10.0, "closed": false}))

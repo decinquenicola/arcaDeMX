@@ -5,7 +5,7 @@ extends Node
 signal section_changed(name: String)
 signal doc_applied(what: String)
 
-const VERSION := "0.1.0"
+const VERSION := "0.2.0"
 const AUTOSAVE := "user://autosave.arcademx"
 const AUTOSAVE_EVERY := 45.0
 const SECTIONS: Array[String] = ["booth", "build", "dmx", "effects", "timeline", "live"]

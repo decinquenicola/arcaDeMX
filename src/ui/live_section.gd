@@ -79,6 +79,8 @@ func _draw_pad(c: Control, slot: int) -> void:
 	c.draw_style_box(Kit.box(col.darkened(0.12) if on else col.darkened(0.74), 6, 0, Kit.SELECT if slot == picked else Color(col, 0.7), 2 if slot == picked else 1), r)
 	var ink := Color(0.04, 0.04, 0.05) if on and col.get_luminance() > 0.35 else Kit.TEXT
 	c.draw_string(f, Vector2(7, 15), key + (Tr.s("  tieni", "  hold") if p.flash else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(ink, 0.65))
+	var x0 := 60.0 if p.flash else 24.0
+	c.draw_string(f, Vector2(x0, 15), app.doc.group_name(app.doc.target_of(p)), HORIZONTAL_ALIGNMENT_RIGHT, maxf(c.size.x - x0 - 7, 1.0), 10, Color(ink, 0.65))
 	c.draw_multiline_string(f, Vector2(7, c.size.y - 20), e.get("name", "?"), HORIZONTAL_ALIGNMENT_LEFT, c.size.x - 12, 12, 2, ink)
 
 
@@ -155,7 +157,7 @@ func _fill_right() -> void:
 	if app.doc.data.effects.is_empty():
 		_right.add_child(Kit.note(Tr.s("Prima crea qualche effetto nella sezione Effetti.", "First create some effects in the Effects section.")))
 	if not p.is_empty():
-		_right.add_child(Kit.row(Tr.s("Luci", "Lights"), Kit.option(EffectsSection.groups_for(app.doc), int(p.group), func(g: int) -> void:
+		_right.add_child(Kit.row(Tr.s("Luci", "Lights"), EffectsSection.group_option(app, int(p.group), EffectsSection.from_effect(app.doc, int(app.doc.find("effects", int(p.effect)).get("group", 0))), func(g: int) -> void:
 			app.doc.edit("pads", "pad", func() -> void: p.group = g))))
 		_right.add_child(Kit.row(Tr.s("Pressione", "Press"), Kit.segments([[false, Tr.s("Interruttore", "Toggle")], [true, Tr.s("Finché tieni", "Hold")]], p.flash, func(x: bool) -> void:
 			app.doc.edit("pads", "pad", func() -> void: p.flash = x))))

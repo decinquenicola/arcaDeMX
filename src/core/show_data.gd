@@ -1,7 +1,7 @@
 class_name ShowData
 ## Formato del progetto: creazione, controllo e riparazione dei dati.
 
-const VERSION := 1
+const VERSION := 2
 const MAX_FIXTURES := 600
 const MAX_ITEMS := 2000
 
@@ -128,14 +128,17 @@ static func sanitize(raw: Variant) -> Dictionary:
 					g.fixtures.append(int(i))
 		if g.id:
 			d.groups.append(g)
-	var group_ids := {0: true}
+	var group_ids := {0: true, Effects.ALL: true}
 	for k in Fixtures.ORDER.size():
 		group_ids[-1 - k] = true
 	for g in d.groups:
 		group_ids[g.id] = true
 	for r: Dictionary in _list(raw, "effects", MAX_ITEMS):
 		var e := {"id": _id(r, used), "name": _str(r, "name", ""), "color": _hex(r.get("color"), "#35c2ff"),
+			"group": int(_num(r, "group", 0, -100, 1.0e9)),
 			"length": _num(r, "length", 0.0, 0.0, 4096.0), "layers": []}
+		if not group_ids.has(e.group) or e.group == Effects.ALL:
+			e.group = 0
 		for l: Dictionary in _list(r, "layers", 64):
 			var clean := sanitize_layer(l)
 			if not clean.is_empty():

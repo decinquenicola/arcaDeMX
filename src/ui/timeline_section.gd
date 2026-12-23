@@ -117,7 +117,7 @@ func _fill_tools() -> void:
 	var o := Kit.option(snaps, _view.snap, func(v: float) -> void: _view.snap = v)
 	o.icon = Icons.tex("magnet", 14, Kit.MUTED)
 	o.custom_minimum_size.x = 112
-	o.tooltip_text = Tr.s("I cue si agganciano a questo passo (Alt per muoverli liberi)", "Cues snap to this step (hold Alt to move freely)")
+	o.tooltip_text = Tr.s("I blocchi si agganciano a questo passo (Alt per muoverli liberi)", "Blocks snap to this step (hold Alt to move freely)")
 	_tools.add_child(o)
 	var lp := Kit.icon_button("loop", Callable(), Tr.s("Ripeti il tratto: trascina con Maiusc sul righello per sceglierlo", "Loop a section: Shift-drag on the ruler to choose it"), 16)
 	lp.name = "loop"
@@ -129,7 +129,7 @@ func _fill_tools() -> void:
 			t.loop_b = b + 16.0
 		t.loop = on)
 	_tools.add_child(lp)
-	_tools.add_child(Kit.icon_button("cut", _view.split_at_playhead, Tr.s("Dividi i cue al cursore (X)", "Split cues at the playhead (X)"), 16))
+	_tools.add_child(Kit.icon_button("cut", _view.split_at_playhead, Tr.s("Dividi i blocchi al cursore (X)", "Split blocks at the playhead (X)"), 16))
 	_tools.add_child(Kit.gap())
 	_tools.add_child(Kit.button(Tr.s("Traccia", "Track"), func() -> void:
 		app.doc.edit("timeline", Tr.s("aggiungi traccia", "add track"), func() -> void: app.doc.data.tracks.append(ShowData.new_track(app.doc.data, ""))), "plus", Tr.s("Aggiungi una traccia", "Add a track")))
@@ -152,14 +152,17 @@ func _fill_left() -> void:
 	_left.add_child(Kit.title(Tr.s("Effetti", "Effects")))
 	_left.add_child(Kit.note(Tr.s("Trascinali sulle tracce.", "Drag them onto the tracks.")))
 	var v := Kit.vbox([], 3)
-	for e: Dictionary in app.doc.data.effects:
-		var b := EffectChip.new()
-		b.effect = e
-		b.setup(int(e.id) == _view.brush)
-		b.pressed.connect(func() -> void:
-			_view.brush = int(e.id)
-			_fill_left.call_deferred())
-		v.add_child(b)
+	for part: Array in EffectsSection.by_lights(app.doc):
+		if part[0] != "":
+			v.add_child(Kit.section(part[0]))
+		for e: Dictionary in part[1]:
+			var b := EffectChip.new()
+			b.effect = e
+			b.setup(int(e.id) == _view.brush)
+			b.pressed.connect(func() -> void:
+				_view.brush = int(e.id)
+				_fill_left.call_deferred())
+			v.add_child(b)
 	if app.doc.data.effects.is_empty():
 		v.add_child(Kit.note(Tr.s("Lo show non ha ancora effetti.", "The show has no effects yet.")))
 		v.add_child(Kit.button(Tr.s("Vai agli effetti", "Go to effects"), func() -> void: app.go("effects"), "effects"))
@@ -222,7 +225,8 @@ func _fill_song() -> void:
 	_right.add_child(Kit.hbox([Kit.expand(auto), Kit.expand(Kit.button(Tr.s("Batti il tempo", "Tap tempo"), _tap, "target", Tr.s("Clicca a tempo, almeno quattro volte", "Click on the beat, at least four times")))]))
 	_right.add_child(NumField.make(Tr.s("Primo battito", "First beat"), s.offset, -2.0, 10.0, 0.01, func(v: float) -> void: _edit_song("offset", v, "off"), {"suffix": " s", "reset": 0.0, "tip": Tr.s("Sposta la griglia finché coincide con la musica", "Shift the grid until it matches the music")}))
 	_right.add_child(Kit.section(Tr.s("Come si usa", "How it works")))
-	_right.add_child(Kit.note(Tr.s("Trascina gli effetti sulle tracce: ogni blocco è un cue. Tira i bordi per la durata e i pallini in alto per le dissolvenze.", "Drag effects onto the tracks: each block is a cue. Pull the edges to set its length and the top dots to fade.")))
+	_right.add_child(Kit.note(Tr.s("Trascina un effetto su una traccia: nasce un blocco. Il blocco dice quale effetto parte, quando, per quanto e su quali luci.", "Drag an effect onto a track to make a block. A block says which effect plays, when, for how long and on which lights.")))
+	_right.add_child(Kit.note(Tr.s("Tira i bordi del blocco per la durata e i pallini in alto per le dissolvenze. Cliccalo per cambiarne le luci.", "Pull a block's edges to set its length and the top dots to fade. Click it to change its lights.")))
 	_right.add_child(Kit.note(Tr.s("La traccia più in alto ha la precedenza su colori e movimenti; per l'intensità vince il valore più forte.", "The top track wins for colour and movement; for intensity the highest value wins.")))
 	_right.add_child(Kit.note(Tr.s("Ctrl trascina una copia. Ctrl+D duplica, Ctrl+C e Ctrl+V copiano, X divide, Canc elimina.", "Ctrl-drag makes a copy. Ctrl+D duplicates, Ctrl+C and Ctrl+V copy, X splits, Del deletes.")))
 
@@ -257,18 +261,19 @@ func _fill_clip() -> void:
 		list.append(app.doc.find("clips", id))
 	var c := list[0]
 	var e := app.doc.find("effects", int(c.effect))
-	_right.add_child(Kit.title(e.name if list.size() == 1 else Tr.plural(list.size(), "cue selezionato", "cue selezionati", "cue selected", "cues selected")))
+	_right.add_child(Kit.title(e.name if list.size() == 1 else Tr.plural(list.size(), "blocco selezionato", "blocchi selezionati", "block selected", "blocks selected")))
 	var v := Kit.vbox([], 7)
 	var put := func(field: String, x: Variant, merge: bool) -> void:
 		_skip = merge
-		app.doc.edit("timeline", "cue", func() -> void:
+		app.doc.edit("timeline", Tr.s("blocco", "block"), func() -> void:
 			for k in list:
 				k[field] = x, "c_" + field if merge else "")
 	var fx := []
 	for q: Dictionary in app.doc.data.effects:
 		fx.append([int(q.id), q.name])
 	v.add_child(Kit.row(Tr.s("Effetto", "Effect"), Kit.option(fx, int(c.effect), func(id: int) -> void: put.call("effect", id, false))))
-	v.add_child(Kit.row(Tr.s("Luci", "Lights"), Kit.option(EffectsSection.groups_for(app.doc), int(c.group), func(g: int) -> void: put.call("group", g, false))))
+	v.add_child(Kit.row(Tr.s("Luci", "Lights"), EffectsSection.group_option(app, int(c.group), EffectsSection.from_effect(app.doc, int(e.group)), func(g: int) -> void: put.call("group", g, false)),
+		Tr.s("Di solito quelle scelte nell'effetto. Cambiale per usare lo stesso effetto su altre luci, solo in questo blocco.", "Usually the ones chosen in the effect. Change them to use the same effect on other lights, in this block only.")))
 	v.add_child(NumField.make(Tr.s("Intensità", "Intensity"), c.gain, 0.0, 1.0, 0.01, func(x: float) -> void: put.call("gain", x, true), {"scale": 100.0, "suffix": "%", "reset": 1.0}))
 	v.add_child(NumField.make(Tr.s("Velocità", "Speed"), c.speed, 0.0625, 16.0, 0.01, func(x: float) -> void: put.call("speed", x, true), {"stops": [0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 8.0], "stop_text": func(x: float) -> String: return EffectsSection.period_text(x) + "x", "reset": 1.0}))
 	v.add_child(Kit.section(Tr.s("Durata (in battiti)", "Length (in beats)")))

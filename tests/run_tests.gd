@@ -118,6 +118,86 @@ func test_symmetry() -> void:
 				near(e.pan[i], -e.pan[n - 1 - i], "pan specchiato con %d luci" % n)
 
 
+## Ali: destra e sinistra identiche, fasci verso l'esterno, onda dal centro in fuori.
+func test_wings() -> void:
+	var d := rig(["beam", "beam", "beam", "beam", "beam", "beam", "beam", "beam", "beam", "beam"])
+	# Una seconda fila appesa, in ordine sparso: deve muoversi con la prima.
+	var s := ShowData.new_structure(d, "straight")
+	s.pos = [0.0, 7.0, -2.0]
+	s.length = 9.0
+	d.structures.append(s)
+	for t: float in [9.0, 0.0, 6.0, 3.0]:
+		var f := ShowData.new_fixture(d, "beam")
+		f.parent = s.id
+		f.t = t
+		d.fixtures.append(f)
+	var preset: Dictionary = Presets.all().filter(func(p: Dictionary) -> bool: return p.name == "Ali")[0]
+	d.effects.append(Presets.instance(preset, ShowData.take_id(d)))
+	var id: int = d.effects[-1].id
+	var peak := {}
+	for k in 160:
+		var e := run(d, id, 16.0 + k * 0.05)
+		for i in 5:
+			var a := Geo.beam_dir(e.mounts[i], e.pan[i], e.tilt[i])
+			var b := Geo.beam_dir(e.mounts[9 - i], e.pan[9 - i], e.tilt[9 - i])
+			ok(a.distance_to(Vector3(-b.x, b.y, b.z)) < 0.001, "ali specchiate, coppia %d" % i)
+			ok(a.x < 0.0, "l'ala sinistra guarda a sinistra")
+			if e.tilt[i] > peak.get(i, Vector2(-999.0, 0.0)).x:
+				peak[i] = Vector2(e.tilt[i], k * 0.05)
+		near(e.tilt[10], e.tilt[11], "fila appesa: estremi insieme")
+		near(e.tilt[0], e.tilt[10], "file diverse, stessa distanza dal centro: stesso movimento")
+	for i in 4:
+		ok(fposmod(peak[i].y - peak[i + 1].y, 8.0) > 0.2 and fposmod(peak[i].y - peak[i + 1].y, 8.0) < 2.0, "l'onda arriva prima alla luce piu' al centro (%d)" % i)
+	var odd := rig(["beam", "beam", "beam"])
+	odd.effects.append(Presets.instance(preset, ShowData.take_id(odd)))
+	near(run(odd, odd.effects[0].id, 1.0).pan[1], 0.0, "la luce al centro resta in asse")
+
+
+## Luci scelte nell'effetto, nel blocco e nel singolo passo.
+func test_targets() -> void:
+	var d := rig(["beam", "wash", "par", "beam", "bar"])
+	var g := {"id": ShowData.take_id(d), "name": "miei", "fixtures": [d.fixtures[2].id, d.fixtures[3].id]}
+	d.groups.append(g)
+	var on := func(e: FxEngine) -> Array:
+		var out := []
+		for i in e.count:
+			var c := e.cell_start[i]
+			if (e.dim[c] if e.dim_set[c] else e.implicit[c]) > 0.01:
+				out.append(i)
+		return out
+	var id := effect(d, [layer("dimmer", {"wave": "const"})])
+	ok(on.call(run(d, id, 1.0)) == [0, 1, 2, 3, 4], "senza scelta: tutte le luci")
+	d.effects[0].group = -1
+	ok(on.call(run(d, id, 1.0)) == [0, 3], "effetto solo per un tipo")
+	d.effects[0].group = g.id
+	ok(on.call(run(d, id, 1.0)) == [2, 3], "effetto solo per un gruppo")
+	ok(on.call(run(d, id, 1.0, 1.0, 1.0, -3)) == [1], "il blocco puo' cambiare le luci")
+	ok(on.call(run(d, id, 1.0, 1.0, 1.0, Effects.ALL)) == [0, 1, 2, 3, 4], "il blocco puo' chiedere tutte le luci")
+	var split := effect(d, [layer("dimmer", {"wave": "const", "group": -1}), layer("color", {"wave": "const", "group": -3, "colors": ["#ff0000"]})])
+	var e := run(d, split, 1.0)
+	ok(on.call(e) == [0, 1, 3], "ogni passo accende le sue luci")
+	near(e.green[1], 0.0, "colore solo sulle wash")
+	near(e.green[0], 1.0, "i beam restano bianchi")
+	var move := effect(d, [layer("tilt")])
+	ok(on.call(run(d, move, 1.0)) == [0, 1, 3], "un movimento accende solo le teste mobili")
+	# Un effetto inserito in un altro porta con se' le sue luci.
+	var outer := effect(d, [layer("effect", {"ref": id})])
+	ok(on.call(run(d, outer, 1.0)) == [2, 3], "effetto inserito: usa le proprie luci")
+	d.effects[-1].layers[0].group = -3
+	ok(on.call(run(d, outer, 1.0)) == [1], "il passo ha la precedenza")
+	var twice := effect(d, [layer("effect", {"ref": move, "group": -1}), layer("effect", {"ref": move, "group": -3})])
+	ok(on.call(run(d, twice, 1.0)) == [0, 1, 3], "stesso effetto inserito due volte su luci diverse")
+	# File della 0.1.0: l'effetto non ha luci proprie, il blocco a 0 vale tutte.
+	var old := d.duplicate(true)
+	old.version = 1
+	for x: Dictionary in old.effects:
+		x.erase("group")
+	old = ShowData.sanitize(old)
+	ok(old.effects[0].group == 0 and on.call(run(old, id, 1.0)) == [0, 1, 2, 3, 4], "file vecchi: come prima")
+	d.effects[0].group = 987654
+	ok(ShowData.sanitize(d).effects[0].group == 0, "gruppo inesistente: tutte le luci")
+
+
 func test_chain() -> void:
 	var d := rig(["par"])
 	var a := layer("dimmer", {"wave": "const", "hi": 0.4, "dur": 2.0})

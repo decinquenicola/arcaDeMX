@@ -114,7 +114,7 @@ func _run() -> void:
 	Settings.values.seen_warning = true
 	app.shell.close_modal()
 	var args := OS.get_cmdline_user_args()
-	for t in ["build", "effects", "timeline", "other", "layout"]:
+	for t in ["build", "groups", "effects", "timeline", "other", "layout"]:
 		if args.is_empty() or args.has(t):
 			await call("t_" + t)
 			print("%s: fatto" % t)
@@ -205,6 +205,92 @@ func t_build() -> void:
 	d.edit("stage", "prova", func() -> void: d.data.stage.closed = false)
 	await frames(3)
 	check("palco all'aperto", not app.venue.closed)
+
+# ------------------------------------------------------------------------ gruppi
+## Dalla scena all'effetto: gruppo, divisione, modifica, uso, eliminazione.
+func t_groups() -> void:
+	app.new_show(Demo.template("full", {"width": 16.0, "depth": 10.0, "height": 1.2, "clear": 9.0, "closed": true}))
+	await frames(4)
+	await settle()
+	app.go("build")
+	await settle()
+	var d := app.doc
+	var s := app.shell.current as BuildSection
+	var n: int = d.data.groups.size()
+	await press("Gruppi")
+	await press("%s 14" % Fixtures.label_many("beam"))
+	check("clic sul tipo seleziona le sue luci", s.sel.size() == 14, s.sel.size())
+	await press("Crea")
+	check("gruppo creato dalla selezione", d.data.groups.size() == n + 1 and d.data.groups[-1].fixtures.size() == 14)
+	check("il gruppo nuovo e' aperto", s._group == int(d.data.groups[-1].id))
+	var g: Dictionary = d.data.groups[-1]
+	# Maiusc+clic toglie una luce, poi si salva.
+	var u: FixtureRig.Unit = app.rig.by_id[int(g.fixtures[0])]
+	await click(at(u.mount * u.head_pivot), {"shift": true})
+	check("Maiusc+clic toglie dalla selezione", s.sel.size() == 13, s.sel.size())
+	await press("Salva queste 13 luci")
+	check("gruppo aggiornato", d.find("groups", int(g.id)).fixtures.size() == 13)
+	await key(KEY_Z, {"ctrl": true})
+	check("annulla la modifica del gruppo", d.find("groups", int(g.id)).fixtures.size() == 14)
+	g = d.find("groups", int(g.id))
+	for how in Groups.SPLITS:
+		var before: int = d.data.groups.size()
+		s._select_type("beam")
+		s._split_selection(how)
+		await frames(2)
+		var made: Array = d.data.groups.slice(before)
+		var total := 0
+		for x: Dictionary in made:
+			total += x.fixtures.size()
+		check("divisione %s: ogni luce una volta sola" % how, made.size() >= 2 and total == 14, made)
+		await key(KEY_Z, {"ctrl": true})
+		check("divisione %s annullabile in un colpo" % how, d.data.groups.size() == before)
+	for how in Groups.ORDERS:
+		var sorted := Groups.sorted(d.data, g.fixtures, how)
+		check("ordine %s: stesse luci" % how, sorted.size() == 14 and sorted.all(func(x: int) -> bool: return g.fixtures.has(x)))
+	g = d.find("groups", int(g.id))
+	# Dal gruppo all'effetto.
+	s._open_group(int(g.id))
+	await frames(2)
+	await press("Usa in un effetto")
+	await frames(3)
+	var fx := app.shell.current as EffectsSection
+	check("porta agli effetti pronti con il gruppo scelto", fx != null and fx._tab == "ready" and fx.group == int(g.id))
+	fx.preset = Presets.all().filter(func(p: Dictionary) -> bool: return p.name == "Ali")[0]
+	fx.refresh()
+	await frames(2)
+	await press("Aggiungi allo show")
+	var e: Dictionary = d.data.effects[-1]
+	check("l'effetto ricorda il gruppo", int(e.group) == int(g.id), e.group)
+	await frames(5)
+	var wrong := []
+	var eng := app.conductor.engine
+	for k in eng.cell_total:
+		var owner := eng.cell_owner[k]
+		var lit := (eng.dim[k] if eng.dim_set[k] else eng.implicit[k]) > 0.01
+		if lit != g.fixtures.any(func(i: Variant) -> bool: return int(i) == eng.ids[owner]):
+			wrong.append(eng.types[owner])
+	check("si accendono solo le luci del gruppo", wrong.is_empty(), wrong)
+	# Il blocco usa le luci dell'effetto finche' non se ne scelgono altre.
+	app.go("timeline")
+	await frames(3)
+	var v := (app.shell.current as TimelineSection)._view
+	v.add_clip(int(e.id), 0, 0.0)
+	await frames(2)
+	var c: Dictionary = d.data.clips[-1]
+	check("il blocco eredita le luci", int(c.group) == 0 and d.target_of(c) == int(g.id))
+	check("il pannello lo dice", find_text(app.shell, "Dell'effetto: %s" % g.name) != null)
+	# "Crea un gruppo..." porta alla scheda giusta.
+	var went := EffectsSection.group_option(app, 0, "", func(_x: int) -> void: pass)
+	for i in went.item_count:
+		if went.get_item_metadata(i) == EffectsSection.NEW_GROUP:
+			went.item_selected.emit(i)
+	went.free()
+	await frames(4)
+	check("la voce per creare un gruppo apre la scheda", app.section == "build" and (app.shell.current as BuildSection)._tab == "groups")
+	(app.shell.current as BuildSection)._delete_group(int(g.id))
+	await frames(2)
+	check("eliminato il gruppo, nessun riferimento rotto", int(d.data.effects[-1].group) == 0 and JSON.stringify(ShowData.sanitize(d.data.duplicate(true))) == JSON.stringify(d.data))
 
 # ----------------------------------------------------------------------- effetti
 func t_effects() -> void:

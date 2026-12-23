@@ -1,6 +1,6 @@
 class_name TimelineView
 extends Control
-## Brano, griglia e cue. Tutto in battiti: se cambia il BPM i cue seguono.
+## Brano, griglia e blocchi. Tutto in battiti: se cambia il BPM i blocchi seguono.
 
 signal selection_changed
 signal open_effect(id: int)
@@ -222,9 +222,12 @@ func _draw_clip(c: Dictionary, f: Font, solo: bool) -> void:
 	var w := r.end.x - x0 - 4.0
 	if w > 14.0:
 		var name: String = e.get("name", "?")
-		if int(c.group) != 0 and w > 150.0:
-			name += "  ·  " + app.doc.group_name(int(c.group))
 		draw_string(f, Vector2(x0, r.position.y + 17), name, HORIZONTAL_ALIGNMENT_LEFT, w, 12, Color(1, 1, 1, 0.92 * a))
+		# Le luci usate, se c'e' posto dopo il nome.
+		var used := f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0
+		var lights := app.doc.group_name(app.doc.target_of(c))
+		if w - used > f.get_string_size(lights, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x:
+			draw_string(f, Vector2(x0 + used, r.position.y + 17), lights, HORIZONTAL_ALIGNMENT_LEFT, w - used, 10, Color(1, 1, 1, 0.6 * a))
 	if (int(c.id) == _hover or on) and r.size.x > 26.0:
 		for p: Vector2 in [r.position + Vector2(minf(fi, r.size.x - 6.0), 0), Vector2(r.end.x - minf(fo, r.size.x - 6.0), r.position.y)]:
 			draw_circle(p + Vector2(0, 2), 3.5, Color.WHITE, true, -1.0, true)
@@ -262,7 +265,14 @@ func clip_at(p: Vector2) -> Dictionary:
 	return best
 
 
-## Zona di un cue sotto il mouse: fade_in, fade_out, start, end, move.
+func _get_tooltip(p: Vector2) -> String:
+	var c := clip_at(p) if p.x > HEAD and p.y > RULER + WAVE and _drag == "" else {}
+	if c.is_empty():
+		return ""
+	return "%s\n%s: %s" % [app.doc.find("effects", int(c.effect)).get("name", "?"), Tr.s("Luci", "Lights"), app.doc.group_name(app.doc.target_of(c))]
+
+
+## Zona di un blocco sotto il mouse: fade_in, fade_out, start, end, move.
 func _zone(c: Dictionary, p: Vector2) -> String:
 	var r := clip_rect(c)
 	if r.size.x > 26.0 and p.y < r.position.y + 9.0:
@@ -394,7 +404,7 @@ func _motion(e: InputEventMouseMotion) -> void:
 		"box":
 			pass
 		_:
-			app.doc.edit("timeline", Tr.s("sposta cue", "move cue"), _apply.bind(e.position), "clipdrag")
+			app.doc.edit("timeline", Tr.s("sposta blocco", "move block"), _apply.bind(e.position), "clipdrag")
 
 
 func _apply(p: Vector2) -> void:
@@ -476,7 +486,7 @@ func add_clip(effect: int, track: int, beat: float) -> void:
 	var length := cyc if cyc > 0.0 else 16.0
 	var d := app.doc.data
 	var c := ShowData.new_clip({"next_id": 0}, int(tracks()[track].id), effect, maxf(snapped_beat(beat), 0.0), length)
-	app.doc.edit("timeline", Tr.s("aggiungi cue", "add cue"), func() -> void:
+	app.doc.edit("timeline", Tr.s("aggiungi blocco", "add block"), func() -> void:
 		c.id = ShowData.take_id(d)
 		d.clips.append(c))
 	sel = [int(c.id)]
@@ -488,7 +498,7 @@ func delete_selected() -> void:
 		return
 	var ids := sel.duplicate()
 	sel.clear()
-	app.doc.edit("timeline", Tr.s("elimina cue", "delete cue"), func() -> void:
+	app.doc.edit("timeline", Tr.s("elimina blocco", "delete block"), func() -> void:
 		app.doc.data.clips = app.doc.data.clips.filter(func(c: Dictionary) -> bool: return not ids.has(int(c.id))))
 	selection_changed.emit()
 
@@ -497,7 +507,7 @@ func _copy_in_place() -> void:
 	var d := app.doc.data
 	var ids := sel.duplicate()
 	var made: Array[int] = []
-	app.doc.edit("timeline", Tr.s("duplica cue", "duplicate cue"), func() -> void:
+	app.doc.edit("timeline", Tr.s("duplica blocco", "duplicate block"), func() -> void:
 		for id: int in ids:
 			var c := app.doc.find("clips", id).duplicate()
 			c.id = ShowData.take_id(d)
@@ -518,7 +528,7 @@ func duplicate_selected() -> void:
 	var d := app.doc.data
 	var ids := sel.duplicate()
 	var made: Array[int] = []
-	app.doc.edit("timeline", Tr.s("duplica cue", "duplicate cue"), func() -> void:
+	app.doc.edit("timeline", Tr.s("duplica blocco", "duplicate block"), func() -> void:
 		for id: int in ids:
 			var c := app.doc.find("clips", id).duplicate()
 			c.id = ShowData.take_id(d)
@@ -565,9 +575,9 @@ func split_at_playhead() -> void:
 		if (sel.is_empty() or sel.has(int(c.id))) and b > float(c.start) + 0.05 and b < float(c.start) + float(c.length) - 0.05:
 			hit.append(c)
 	if hit.is_empty():
-		app.shell.toast(Tr.s("Porta il cursore sopra un cue per dividerlo", "Move the playhead over a cue to split it"), true)
+		app.shell.toast(Tr.s("Porta il cursore sopra un blocco per dividerlo", "Move the playhead over a block to split it"), true)
 		return
-	app.doc.edit("timeline", Tr.s("dividi cue", "split cue"), func() -> void:
+	app.doc.edit("timeline", Tr.s("dividi blocco", "split block"), func() -> void:
 		for c: Dictionary in hit:
 			var k := c.duplicate()
 			k.id = ShowData.take_id(d)
@@ -616,14 +626,14 @@ func _context(p: Vector2) -> void:
 		add.call(Tr.s("Elimina", "Delete"), "trash", delete_selected)
 	elif i >= 0:
 		if p.x > HEAD:
-			add.call(Tr.s("Aggiungi cue qui", "Add cue here"), "plus", func() -> void: add_clip(brush, i, to_beat(p.x)))
+			add.call(Tr.s("Aggiungi un blocco qui", "Add a block here"), "plus", func() -> void: add_clip(brush, i, to_beat(p.x)))
 		add.call(Tr.s("Rinomina traccia", "Rename track"), "effect", func() -> void: _rename_track(i))
 		if i > 0:
 			add.call(Tr.s("Sposta traccia su", "Move track up"), "up", func() -> void: _move_track(i, -1))
 		if i < tracks().size() - 1:
 			add.call(Tr.s("Sposta traccia giù", "Move track down"), "down", func() -> void: _move_track(i, 1))
 		if tracks().size() > 1:
-			add.call(Tr.s("Elimina traccia e i suoi cue", "Delete track and its cues"), "trash", func() -> void: _delete_track(i))
+			add.call(Tr.s("Elimina traccia e i suoi blocchi", "Delete track and its blocks"), "trash", func() -> void: _delete_track(i))
 	if acts.is_empty():
 		m.queue_free()
 		return

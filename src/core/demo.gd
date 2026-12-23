@@ -46,7 +46,7 @@ static func _group(d: Dictionary, name: String, ids: Array) -> int:
 
 
 static func _fx(d: Dictionary, name: String, color: String, layers: Array, length := 0.0) -> int:
-	var e := {"id": ShowData.take_id(d), "name": name, "color": color, "length": length, "layers": layers}
+	var e := {"id": ShowData.take_id(d), "name": name, "color": color, "group": 0, "length": length, "layers": layers}
 	d.effects.append(e)
 	return e.id
 
@@ -61,12 +61,12 @@ static func template(kind: String, stage: Dictionary) -> Dictionary:
 		var back := _truss(d, "straight", Tr.s("Americana dietro", "Back truss"), [0.0, y, -dp * 0.36], w - 1.0)
 		var front := _truss(d, "straight", Tr.s("Americana davanti", "Front truss"), [0.0, y, dp * 0.36], w - 1.0)
 		var span := w - 2.0
-		_hang(d, back, "beam", 8, 0.5, 0.5 + span, {"tilt": 25.0})
+		_group(d, Tr.s("Beam in alto", "Upper beams"), _hang(d, back, "beam", 8, 0.5, 0.5 + span, {"tilt": 25.0}))
 		_hang(d, front, "wash", 6, 0.8, 0.2 + span, {"tilt": -25.0})
 		_ground(d, "bar", 6, w * 0.38, -dp * 0.40, {"tilt": 6.0})
 		if kind == "full":
 			_hang(d, front, "spot", 6, 1.7, span - 0.7, {"tilt": -15.0})
-			_ground(d, "beam", 6, w * 0.44, -dp * 0.30, {"tilt": 20.0})
+			_group(d, Tr.s("Beam a terra", "Floor beams"), _ground(d, "beam", 6, w * 0.44, -dp * 0.30, {"tilt": 20.0}))
 			_ground(d, "strobe", 4, w * 0.30, -dp * 0.45, {"tilt": 60.0})
 			_hang(d, front, "blinder", 4, 2.6, span - 1.6, {"tilt": 65.0})
 		d.universes = Patch.auto(d.fixtures)
@@ -186,6 +186,9 @@ static func build() -> Dictionary:
 		L.call("circle", {"period": 8.0, "amp_pan": 38.0, "amp_tilt": 24.0, "symmetry": "mirror"}),
 		L.call("dimmer", {"wave": "const"}),
 		L.call("color", {"wave": "ramp_up", "period": 16.0, "colors": ["#ff20a0", "#ffb000", "#20c0ff"]})])
+	var f_wings := _fx(d, Tr.s("Ali di luce", "Wings of light"), "#6fd8ff", Presets.wings() + [
+		Presets.out("dimmer", {"lo": 0.12, "period": 8.0, "spread": 0.5}),
+		Presets.out("color", {"wave": "sine", "period": 16.0, "spread": 0.5, "colors": ["#10d8ff", "#3040ff", "#ff20c0"]})])
 
 	var names := [Tr.s("Colpi", "Hits"), "Laser", "Beam", "Spot", "Wash", Tr.s("Barre", "Bars"), Tr.s("Fondale", "Backdrop"), Tr.s("Luce palco", "Key light")]
 	for n: String in names:
@@ -230,7 +233,7 @@ static func build() -> Dictionary:
 	clip.call(0, f_blind, blinder, 128.0, 60.0)
 	clip.call(1, f_laser, laser, 128.0, 60.0)
 	clip.call(2, f_circle, g_all_beams, 128.0, 16.0)
-	clip.call(2, f_bally, g_all_beams, 144.0, 16.0)
+	clip.call(2, f_wings, g_all_beams, 144.0, 16.0)
 	clip.call(2, f_fan, g_all_beams, 160.0, 12.0)
 	clip.call(2, f_bally, g_all_beams, 172.0, 16.0)
 	clip.call(3, f_spotdrop, spot, 128.0, 60.0)
@@ -242,12 +245,19 @@ static func build() -> Dictionary:
 	clip.call(2, f_center, g_all_beams, 188.0, 8.0, {"fade_out": 6.0})
 	clip.call(7, f_key, profile, 0.0, 192.0, {"fade_in": 8.0, "fade_out": 4.0})
 
-	var pads := [f_wave, f_fan, f_bally, f_circle, f_center, f_chase, f_parw, f_breathe, f_strobe, f_blind, f_laser, f_tunnel, f_washhit, f_spotdrop, f_gobo, f_key]
-	var target := [g_all_beams, g_all_beams, g_all_beams, g_all_beams, g_all_beams, bar, par, wash, strobe, blinder, laser, laser, wash, spot, spot, profile]
+	var pads := [f_wave, f_fan, f_bally, f_circle, f_center, f_chase, f_parw, f_breathe, f_strobe, f_blind, f_laser, f_tunnel, f_washhit, f_spotdrop, f_gobo, f_key, f_wings]
+	var target := [g_all_beams, g_all_beams, g_all_beams, g_all_beams, g_all_beams, bar, par, wash, strobe, blinder, laser, laser, wash, spot, spot, profile, g_all_beams]
 	for k in pads.size():
 		var p := ShowData.new_pad(k, pads[k])
 		p.group = target[k]
 		p.flash = k in [8, 9]
 		d.pads.append(p)
+		d.effects.filter(func(e: Dictionary) -> bool: return e.id == pads[k])[0].group = target[k]
+	# Ogni effetto sa gia' quali luci usare: i blocchi e i pad lo scrivono solo
+	# quando ne vogliono altre.
+	for list: Array in [d.clips, d.pads]:
+		for c: Dictionary in list:
+			if c.group == d.effects.filter(func(e: Dictionary) -> bool: return e.id == c.effect)[0].group:
+				c.group = 0
 	d.song = {"file": "demo.ogg", "title": "Neon Horizon", "bpm": BPM, "offset": 0.0, "length": 92.5}
 	return d

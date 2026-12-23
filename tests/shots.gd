@@ -61,6 +61,30 @@ func _run() -> void:
 		(app.shell.current as BuildSection)._select_ids("fixture", [int(app.doc.data.fixtures[4].id), int(app.doc.data.fixtures[5].id)])
 		await wait(0.6)
 		await shot("selected")
+	if only.is_empty() or only.has("groups"):
+		app.go("build")
+		await wait(0.4)
+		(app.shell.current as BuildSection)._open_group(int(app.doc.data.groups[0].id))
+		await wait(0.6)
+		await shot("groups")
+	if only.has("presets"):
+		# Ogni effetto pronto, a meta' del suo ciclo: fx=nome,nome per sceglierli.
+		app.go("effects")
+		var s := app.shell.current as EffectsSection
+		s._tab = "ready"
+		var names := PackedStringArray()
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("fx="):
+				names = a.trim_prefix("fx=").replace("_", " ").split(",")
+		for p in Presets.all():
+			if names.is_empty() or names.has(p.name):
+				s.preset = p
+				s.group = -1 if p.cat == "move" else 0
+				s.refresh()
+				for k in 3:
+					await wait(1.0)
+					only.append("fx_%s_%d" % [p.name.replace(" ", "_"), k])
+					await shot("fx_%s_%d" % [p.name.replace(" ", "_"), k])
 	if only.is_empty() or only.has("placing"):
 		app.go("build")
 		await wait(0.4)

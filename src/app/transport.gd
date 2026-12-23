@@ -44,7 +44,7 @@ func beat_to_time(b: float) -> float:
 	return offset + b * 60.0 / bpm
 
 
-## Fine dello show in secondi: il brano, oppure l'ultimo cue.
+## Fine dello show in secondi: il brano, oppure l'ultimo blocco.
 func end_time() -> float:
 	return maxf(song_length, beat_to_time(show_beats)) if song_length > 0.0 or show_beats > 0.0 else 0.0
 

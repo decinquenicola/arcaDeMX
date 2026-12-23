@@ -66,7 +66,8 @@ static func show_length(data: Dictionary) -> float:
 var _preview_effect := {}
 
 
-func set_preview(effect: Dictionary, group: int) -> void:
+## group 0 = le luci scelte nell'effetto.
+func set_preview(effect: Dictionary, group := 0) -> void:
 	_preview_effect = effect
 	preview = {} if effect.is_empty() else {"group": group}
 	_compile_preview()
@@ -80,12 +81,7 @@ func _compile_preview() -> void:
 	var copy := _preview_effect.duplicate(true)
 	copy.id = PREVIEW_ID
 	tmp.compile_effects({"effects": [copy]})
-	var ce: FxEngine.CEffect = tmp.effects[PREVIEW_ID]
-	engine.effects[PREVIEW_ID] = ce
-	# Il conteggio dei gruppi va rifatto con gli effetti annidati veri.
-	var found := {}
-	ce.lights_itself = not engine._scan(PREVIEW_ID, 0, {}, found)
-	ce.light_groups.assign(found.keys())
+	engine.effects[PREVIEW_ID] = tmp.effects[PREVIEW_ID]
 
 
 func pad_on(slot: int, beat: float) -> void:

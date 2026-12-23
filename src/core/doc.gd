@@ -106,8 +106,22 @@ func structures_by_id() -> Dictionary:
 
 
 func group_name(id: int) -> String:
-	if id == 0:
+	if id == 0 or id == Effects.ALL:
 		return Tr.s("Tutte le luci", "All lights")
 	if id < 0 and -id <= Fixtures.ORDER.size():
 		return Fixtures.label_many(Fixtures.ORDER[-id - 1])
 	return str(find("groups", id).get("name", "?"))
+
+
+## Luci usate da un blocco o da un pad: le sue, oppure quelle dell'effetto.
+func target_of(x: Dictionary) -> int:
+	return int(x.group) if int(x.group) != 0 else int(find("effects", int(x.effect)).get("group", 0))
+
+
+func group_size(id: int) -> int:
+	if id == 0 or id == Effects.ALL:
+		return data.fixtures.size()
+	if id > 0:
+		return find("groups", id).get("fixtures", []).size()
+	var type: String = Fixtures.ORDER[-id - 1] if -id <= Fixtures.ORDER.size() else ""
+	return data.fixtures.filter(func(f: Dictionary) -> bool: return f.type == type).size()

@@ -71,8 +71,9 @@ class CLayer:
 class CEffect:
 	var layers: Array[CLayer] = []
 	var cycle := 0.0
-	var lights_itself := false
-	var light_groups: Array[int] = []
+	var group := 0
+	## Luci accese dall'effetto senza un livello d'intensita', per gruppo.
+	var lit := {}
 
 
 var count := 0
@@ -175,6 +176,7 @@ func compile_groups(data: Dictionary) -> void:
 	for i in count:
 		all.append(i)
 	groups[0] = _by_axis(all, 0)
+	groups[Effects.ALL] = groups[0]
 	# Gruppi automatici per tipo: -1 = beam, -2 = spot, ...
 	for k in Fixtures.ORDER.size():
 		var list := PackedInt32Array()
@@ -189,6 +191,7 @@ func compile_groups(data: Dictionary) -> void:
 				list.append(index_of[int(id)])
 		groups[int(g.id)] = list
 	for e: CEffect in effects.values():
+		e.lit.clear()
 		for l in e.layers:
 			l.cache.clear()
 
@@ -207,40 +210,59 @@ func _by_axis(list: PackedInt32Array, axis: int) -> PackedInt32Array:
 
 func compile_effects(data: Dictionary) -> void:
 	effects.clear()
-	var raw := {}
-	for e: Dictionary in data.effects:
-		raw[int(e.id)] = e
 	for e: Dictionary in data.effects:
 		var ce := CEffect.new()
 		ce.cycle = Effects.cycle_length(e)
+		ce.group = int(e.group)
 		var spans := Effects.layout(e.layers)
 		for i in e.layers.size():
 			if bool(e.layers[i].on):
 				ce.layers.append(_compile_layer(e.layers[i], spans[i]))
 		effects[int(e.id)] = ce
-	for id: int in effects:
-		var seen := {}
-		var found := {}
-		var has_dimmer := _scan(id, 0, seen, found)
-		effects[id].lights_itself = not has_dimmer
-		effects[id].light_groups.assign(found.keys())
 
 
-## Cerca livelli dimmer e gruppi usati, anche negli effetti annidati.
-func _scan(id: int, inherited: int, seen: Dictionary, found: Dictionary) -> bool:
-	if seen.has(id) or not effects.has(id):
-		return false
-	seen[id] = true
-	var has_dimmer := false
+## Un effetto inserito usa le luci scelte nel passo, poi le proprie, poi quelle
+## di chi lo contiene.
+func _layer_group(l: CLayer, inherited: int) -> int:
+	if l.group != 0:
+		return l.group
+	if l.param == P_EFFECT and effects.has(l.ref) and effects[l.ref].group != 0:
+		return effects[l.ref].group
+	return inherited
+
+
+## Celle toccate dall'effetto ma mai da un passo d'intensita': vanno accese qui,
+## altrimenti un effetto di solo colore o movimento resterebbe al buio.
+func _lit_cells(id: int, group: int) -> PackedInt32Array:
+	var touched := {}
+	var dimmed := {}
+	_scan(id, group, {}, touched, dimmed)
+	var out := PackedInt32Array()
+	for c: int in touched:
+		if not dimmed.has(c):
+			out.append(c)
+	return out
+
+
+func _scan(id: int, group: int, seen: Dictionary, touched: Dictionary, dimmed: Dictionary) -> void:
+	var key := Vector2i(id, group)
+	if seen.has(key) or not effects.has(id):
+		return
+	seen[key] = true
 	for l: CLayer in effects[id].layers:
-		var g := l.group if l.group != 0 else inherited
-		if l.param == P_DIMMER:
-			has_dimmer = true
-		elif l.param == P_EFFECT:
-			has_dimmer = _scan(l.ref, g, seen, found) or has_dimmer
+		var g := _layer_group(l, group)
+		if l.param == P_EFFECT:
+			_scan(l.ref, g, seen, touched, dimmed)
+			continue
+		var units := _spread_for(l, g).units
+		if PARAM_KIND[l.param] == K_CELLS:
+			var into := dimmed if l.param == P_DIMMER else touched
+			for c in units:
+				into[c] = true
 		else:
-			found[g] = true
-	return has_dimmer
+			for i in units:
+				for c in range(cell_start[i], cell_start[i] + cell_count[i]):
+					touched[c] = true
 
 
 func _compile_layer(l: Dictionary, span: Vector2) -> CLayer:
@@ -318,6 +340,10 @@ func _spread_for(l: CLayer, group: int) -> Spread:
 	else:
 		s.units = list
 	var total := s.units.size()
+	if l.symmetry == 3:
+		_spread_from_stage(l, s, kind)
+		l.cache[group] = s
+		return s
 	var blocks := ceili(float(total) / l.block)
 	var wing := maxi(ceili(float(blocks) / l.wings), 1)
 	for u in total:
@@ -333,6 +359,9 @@ func _spread_for(l: CLayer, group: int) -> Spread:
 				if blocks % 2 == 1 and l.wings == 2:
 					p = mini(p, blocks - 1 - b)
 				sgn = -1.0
+			elif l.param == P_PAN and l.wings == 2 and blocks % 2 == 1 and b == blocks / 2:
+				# La luce esatta al centro non ha un lato: resta in asse.
+				sgn = 0.0
 			x = float(p) / wing
 		elif l.symmetry == 2:
 			x = Wave.hash01(b, l.rnd + 17)
@@ -343,6 +372,28 @@ func _spread_for(l: CLayer, group: int) -> Spread:
 		s.fan.append(0.0 if blocks < 2 else 2.0 * b / (blocks - 1) - 1.0)
 	l.cache[group] = s
 	return s
+
+
+## Simmetria misurata dal centro del palco: due luci alla stessa distanza si
+## muovono insieme, anche se stanno su strutture diverse. 0 = esterno, 1 = centro.
+func _spread_from_stage(l: CLayer, s: Spread, kind: int) -> void:
+	var px := PackedFloat32Array()
+	var far := 0.01
+	for u in s.units:
+		var i := cell_owner[u] if kind == K_CELLS else u
+		var p := mounts[i].origin.x
+		if kind == K_CELLS and cell_count[i] > 1:
+			p += mounts[i].basis.x.x * ((u - cell_start[i] + 0.5) / cell_count[i] - 0.5)
+		px.append(p)
+		far = maxf(far, absf(p))
+	for p in px:
+		var x := 1.0 - absf(p) / far
+		s.xs.append(-x if l.backward else x)
+		s.fan.append(p / far)
+		if absf(p) < 0.05:
+			s.signs.append(0.0 if l.param == P_PAN else 1.0)
+		else:
+			s.signs.append(1.0 if p < 0.0 else -1.0)
 
 
 # ------------------------------------------------------------------ esecuzione
@@ -362,17 +413,19 @@ func begin() -> void:
 	blue.fill(1.0)
 
 
-## beats: tempo locale dell'effetto. weight: dissolvenza. gain: intensita'.
+## group 0 = le luci scelte nell'effetto. beats: tempo locale dell'effetto. weight: dissolvenza. gain: intensita'.
 func apply(effect_id: int, beats: float, weight: float, gain: float, group: int, depth := 0) -> void:
 	var e: CEffect = effects.get(effect_id)
 	if e == null or weight <= 0.0 or depth > Effects.MAX_DEPTH or beats < 0.0:
 		return
-	if depth == 0 and e.lights_itself:
-		for g in e.light_groups:
-			var target := g if g != 0 else group
-			for i: int in groups.get(target, PackedInt32Array()):
-				for c in range(cell_start[i], cell_start[i] + cell_count[i]):
-					implicit[c] = maxf(implicit[c], weight * gain)
+	if depth == 0:
+		if group == 0:
+			group = e.group
+		if not e.lit.has(group):
+			e.lit[group] = _lit_cells(effect_id, group)
+		var level := weight * gain
+		for c: int in e.lit[group]:
+			implicit[c] = maxf(implicit[c], level)
 	var t := fposmod(beats, e.cycle) if e.cycle > 0.0 else beats
 	for l in e.layers:
 		if t < l.start or t >= l.end:
@@ -386,7 +439,7 @@ func apply(effect_id: int, beats: float, weight: float, gain: float, group: int,
 			continue
 		# I livelli continui non ripartono quando il ciclo ricomincia.
 		var local := beats - l.start if l.end == INF else t - l.start
-		var g := l.group if l.group != 0 else group
+		var g := _layer_group(l, group)
 		if l.param == P_EFFECT:
 			apply(l.ref, local, w, gain, g, depth + 1)
 		else:

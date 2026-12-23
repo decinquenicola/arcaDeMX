@@ -6,12 +6,15 @@ class_name Effects
 
 const PARAMS: Array[String] = ["dimmer", "color", "pan", "tilt", "circle", "eight", "fan", "aim", "zoom", "gobo", "gobo_rot", "strobe", "effect"]
 const BLENDS: Array[String] = ["auto", "override", "max", "multiply"]
-const SYMMETRIES: Array[String] = ["none", "mirror", "random"]
+const SYMMETRIES: Array[String] = ["none", "mirror", "random", "stage"]
 const DIRECTIONS: Array[String] = ["forward", "backward", "bounce"]
 const ORDERS: Array[String] = ["group", "x", "y", "z", "center"]
 const COLOR_MODES: Array[String] = ["blend", "step", "rainbow"]
 const MAX_DEPTH := 5
 const MIN_PERIOD := 0.0625
+## Gruppi: 0 = decide chi contiene (il blocco usa le luci dell'effetto, il passo
+## anche), ALL = proprio tutte, negativi = per tipo, positivi = gruppi dell'utente.
+const ALL := -100
 
 
 static func default_layer(param := "dimmer") -> Dictionary:
@@ -66,7 +69,7 @@ static func default_layer(param := "dimmer") -> Dictionary:
 
 
 static func default_effect(id: int, title: String) -> Dictionary:
-	return {"id": id, "name": title, "color": "#35c2ff", "length": 0.0, "layers": []}
+	return {"id": id, "name": title, "color": "#35c2ff", "group": 0, "length": 0.0, "layers": []}
 
 
 ## Inizio e fine di ogni passo, in battute. fine = INF per i passi continui.

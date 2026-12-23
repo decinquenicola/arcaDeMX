@@ -14,6 +14,8 @@ const RULER := 20.0
 var layers: Array = []
 var pick := -1
 var beat := Callable()
+## Nome delle luci di un passo, vuoto se usa quelle dell'effetto.
+var lights := Callable()
 var cycle := 0.0
 var _hover := -1
 var _drag := ""
@@ -73,7 +75,10 @@ func _draw() -> void:
 		var a := 1.0 if l.on else 0.35
 		draw_texture_rect(Icons.tex("eye", 14, Kit.TEXT if l.on else Kit.FAINT), Rect2(8, y + 10, 14, 14), false)
 		draw_texture_rect(Icons.tex(l.param, 16, Kit.ACCENT), Rect2(30, y + 9, 16, 16), false, Color(1, 1, 1, a))
-		draw_string(f, Vector2(52, y + 21), EffectsSection.param_name(l.param), HORIZONTAL_ALIGNMENT_LEFT, HEAD - 74, 13, Color(Kit.TEXT, a))
+		var own: String = lights.call(l) if lights.is_valid() else ""
+		draw_string(f, Vector2(52, y + (21 if own == "" else 16)), EffectsSection.param_name(l.param), HORIZONTAL_ALIGNMENT_LEFT, HEAD - 74, 13, Color(Kit.TEXT, a))
+		if own != "":
+			draw_string(f, Vector2(52, y + 28), own, HORIZONTAL_ALIGNMENT_LEFT, HEAD - 74, 10, Color(Kit.SELECT, a))
 		if i > 0:
 			draw_texture_rect(Icons.tex("down" if l.mode == "after" else "plus", 11, Kit.MUTED), Rect2(HEAD - 20, y + 11, 11, 11), false)
 		var r := _bar(i, spans)
